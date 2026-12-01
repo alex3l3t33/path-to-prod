@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Support Obsidian 1.11.4 and 1.12 with a compatible settings screen and Jira token storage in Obsidian SecretStorage.
+- Keep settings searchable on Obsidian 1.13 and later.
+
 ## 0.2.1
 
 - Add an optional Ko-fi support link to the Obsidian plugin listing and GitHub repository.

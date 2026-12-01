@@ -2,6 +2,8 @@
 
 Path to Prod is an Obsidian plugin that forecasts when a Jira goal will finish development, staging, and production. It does not require story points. Instead, it learns stage durations from completed Jira issues, finds comparable tickets, and runs a capacity-aware Monte Carlo simulation.
 
+Path to Prod requires Obsidian 1.11.4 or later. On Obsidian 1.13 and later, its settings also appear in Settings search.
+
 ## Features
 
 - Reads goal and historical tickets with configurable JQL.

@@ -1,5 +1,4 @@
-import { App, Notice, PluginSettingTab, SecretComponent } from "obsidian";
-import type { Setting, SettingDefinition, SettingDefinitionItem } from "obsidian";
+import { App, Notice, PluginSettingTab, SecretComponent, Setting, requireApiVersion } from "obsidian";
 import type PathToProdPlugin from "./main";
 import type {
   AgilityMethodSetting,
@@ -168,17 +167,44 @@ function numberOr(value: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+interface PathToProdSettingDefinition {
+  name: string;
+  desc?: string;
+  render: (setting: Setting) => void;
+  visible?: () => boolean;
+}
+
+interface PathToProdSettingGroup {
+  type: "group";
+  heading: string;
+  items: PathToProdSettingDefinition[];
+}
+
 export class PathToProdSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly plugin: PathToProdPlugin) {
     super(app, plugin);
   }
 
-  getSettingDefinitions(): SettingDefinitionItem[] {
+  // Obsidian versions before 1.13 render settings through display().
+  display(): void {
+    this.containerEl.empty();
+    for (const group of this.getSettingDefinitions()) {
+      new Setting(this.containerEl).setName(group.heading).setHeading();
+      for (const definition of group.items) {
+        if (definition.visible?.() === false) continue;
+        const setting = new Setting(this.containerEl).setName(definition.name);
+        if (definition.desc) setting.setDesc(definition.desc);
+        definition.render(setting);
+      }
+    }
+  }
+
+  getSettingDefinitions(): PathToProdSettingGroup[] {
     const item = (
       name: string,
       desc: string | undefined,
       renderSetting: (setting: Setting) => unknown
-    ): SettingDefinition => ({
+    ): PathToProdSettingDefinition => ({
       name,
       ...(desc ? { desc } : {}),
       render: (setting) => {
@@ -189,7 +215,7 @@ export class PathToProdSettingTab extends PluginSettingTab {
     const stages = ["development", "staging", "production"] as const;
     const title = (value: string) => `${value[0]?.toUpperCase()}${value.slice(1)}`;
 
-    const jiraItems: SettingDefinition[] = [
+    const jiraItems: PathToProdSettingDefinition[] = [
       item("Jira site URL", "Use the company-approved HTTPS Jira API base URL. The token is sent to this host. A proxy path such as /jira is supported; do not enter a board or issue page.", (setting) =>
         setting.addText((text) =>
           text.setPlaceholder("https://company.atlassian.net").setValue(this.plugin.settings.jiraBaseUrl).onChange((value) => {
@@ -260,7 +286,7 @@ export class PathToProdSettingTab extends PluginSettingTab {
       )
     ];
 
-    const goalItems: SettingDefinition[] = [
+    const goalItems: PathToProdSettingDefinition[] = [
       item("Completed-ticket JQL", "Used to learn historical stage durations. Use {{project}} for the configured Jira project.", (setting) =>
         setting.addTextArea((text) => {
           text.inputEl.rows = 3;
@@ -331,7 +357,7 @@ export class PathToProdSettingTab extends PluginSettingTab {
       )
     ];
 
-    const workflowItems: SettingDefinition[] = stages.map((stage) =>
+    const workflowItems = stages.map((stage) =>
       item(`${title(stage)} statuses`, "Comma-separated Jira status names.", (setting) =>
         setting.addTextArea((text) => {
           text.inputEl.rows = 2;
@@ -353,14 +379,18 @@ export class PathToProdSettingTab extends PluginSettingTab {
       )
     );
 
-    const capacityItems: SettingDefinition[] = [
+    const capacityItems: PathToProdSettingDefinition[] = [
       item("Agility methodology", "Auto detects Scrum from Jira sprint assignments; Kanban keeps continuous-flow dates.", (setting) =>
         setting.addDropdown((dropdown) =>
           dropdown.addOption("auto", "Auto detect").addOption("scrum", "Scrum").addOption("kanban", "Kanban")
             .setValue(this.plugin.settings.agilityMethod).onChange((value) => {
               this.plugin.settings.agilityMethod = value as AgilityMethodSetting;
               void save();
-              this.update();
+              if (requireApiVersion("1.13.0")) {
+                this.update();
+              } else {
+                this.display();
+              }
             })
         )
       ),
