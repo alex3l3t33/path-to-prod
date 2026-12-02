@@ -30,8 +30,9 @@ describe("Jira connection and paging", () => {
     const result = await new JiraClient(settings({ jiraProjectKey: "Application" })).testConnection();
     expect(result).toEqual({ project: "Application", sampleIssueKey: "APP-1" });
     expect(requestUrl).toHaveBeenCalledTimes(2);
-    const searchRequest = requestUrl.mock.calls[0]?.[0] as { body: string };
-    expect(searchRequest.body).toContain('project = \\"Application\\"');
+    const request = requestUrl.mock.calls[0]?.[0] as { method: string; url: string };
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).searchParams.get("jql")).toBe('project = "Application" ORDER BY updated DESC');
   });
 
   it("reports a proxy login page without exposing its HTML", async () => {
@@ -67,9 +68,9 @@ describe("Jira connection and paging", () => {
       .mockResolvedValueOnce(json({ values: [] }))
       .mockResolvedValueOnce(json({ issues: [], isLast: true }));
     await new JiraClient(settings({ jiraProjectKey: "Customer Platform" })).searchIssues("project = {{project}}", 5);
-    const issueRequest = requestUrl.mock.calls[1]?.[0] as { body: string };
-    const issueBody = JSON.parse(issueRequest.body) as { jql: string };
-    expect(issueBody.jql).toBe('project = "Customer Platform"');
+    const issueRequest = requestUrl.mock.calls[1]?.[0] as { url: string };
+    const issueBody = new URL(issueRequest.url).searchParams;
+    expect(issueBody.get("jql")).toBe('project = "Customer Platform"');
     await expect(new JiraClient(settings({ jiraBaseUrl: "http://company.atlassian.net" })).testConnection()).rejects.toThrow(/HTTPS Jira API base URL/);
     expect(requestUrl).toHaveBeenCalledTimes(2);
   });
@@ -78,7 +79,7 @@ describe("Jira connection and paging", () => {
     requestUrl.mockResolvedValueOnce(json({ issues: [], isLast: true }));
     await new JiraClient(settings({ jiraBaseUrl: "https://proxy.company.test/jira" })).testConnection();
     const sent = requestUrl.mock.calls[0]?.[0] as { url: string };
-    expect(sent.url).toBe("https://proxy.company.test/jira/rest/api/3/search/jql");
+    expect(sent.url.split("?")[0]).toBe("https://proxy.company.test/jira/rest/api/3/search/jql");
   });
 
   it("auto detects a company-hosted Data Center URL and checks its changelog", async () => {
@@ -93,7 +94,7 @@ describe("Jira connection and paging", () => {
     expect(result.sampleIssueKey).toBe("APP-1");
     const search = requestUrl.mock.calls[0]?.[0] as { url: string; headers: Record<string, string> };
     const history = requestUrl.mock.calls[1]?.[0] as { url: string };
-    expect(search.url).toBe("https://jira.company.test/jira/rest/api/2/search");
+    expect(search.url.split("?")[0]).toBe("https://jira.company.test/jira/rest/api/2/search");
     expect(search.headers.Authorization).toBe("Bearer secret-token");
     expect(history.url).toContain("/rest/api/2/issue/APP-1?expand=changelog");
   });
@@ -110,8 +111,8 @@ describe("Jira connection and paging", () => {
       ], startAt: 2, total: 3 }));
     const issues = await new JiraClient(settings({ jiraDeployment: "data-center" })).searchIssues("project = {{project}}", 10);
     expect(issues.map((issue) => issue.key)).toEqual(["APP-1", "APP-2", "APP-3"]);
-    const second = requestUrl.mock.calls[2]?.[0] as { body: string };
-    expect((JSON.parse(second.body) as { startAt: number }).startAt).toBe(2);
+    const second = requestUrl.mock.calls[2]?.[0] as { url: string };
+    expect(new URL(second.url).searchParams.get("startAt")).toBe("2");
   });
 
   it("links Data Center epic children through the Epic Link field", async () => {
@@ -121,8 +122,8 @@ describe("Jira connection and paging", () => {
       .mockResolvedValueOnce(json({ issues: [{ id: "2", key: "APP-11", fields: { summary: "Story", customfield_101: "APP-10" } }], total: 1 }));
     const groups = await new JiraClient(settings({ jiraDeployment: "data-center" })).searchEpicGroups();
     expect(groups[0]?.children.map((child) => child.key)).toEqual(["APP-11"]);
-    const childrenRequest = requestUrl.mock.calls[2]?.[0] as { body: string };
-    expect((JSON.parse(childrenRequest.body) as { jql: string }).jql).toContain('"Epic Link" in ("APP-10")');
+    const childrenRequest = requestUrl.mock.calls[2]?.[0] as { url: string };
+    expect(new URL(childrenRequest.url).searchParams.get("jql")).toContain('"Epic Link" in ("APP-10")');
   });
 
   it("rejects truncated Data Center changelogs", async () => {

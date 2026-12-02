@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Use GET for ordinary Jira project and forecast searches, retaining POST for long requests.
+
 ## 0.3.2
 
 - Identify whether Jira issue search or changelog access failed during the connection test and distinguish HTTP 103 from an aborted connection.

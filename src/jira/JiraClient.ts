@@ -176,22 +176,32 @@ export class JiraClient {
     }
   }
 
+  private searchPage(body: { jql: string; fields: string[]; maxResults: number; nextPageToken?: string; startAt?: number }): Promise<SearchResponse> {
+    const path = this.deployment === "cloud" ? `${this.apiRoot}/search/jql` : `${this.apiRoot}/search`;
+    const params = new URLSearchParams({
+      jql: body.jql, fields: body.fields.join(","), maxResults: String(body.maxResults)
+    });
+    if (body.nextPageToken) params.set("nextPageToken", body.nextPageToken);
+    if (body.startAt !== undefined) params.set("startAt", String(body.startAt));
+    const queryPath = `${path}?${params}`;
+    // Keep long JQL and pagination tokens out of oversized request URLs.
+    if (this.baseUrl.length + queryPath.length > 2000) {
+      return this.request<SearchResponse>(path, { method: "POST", body });
+    }
+    return this.request<SearchResponse>(queryPath);
+  }
+
   async testConnection(): Promise<JiraConnectionResult> {
     const configuredProject = this.settings.jiraProjectKey.trim();
     if (!configuredProject) throw new Error("Set the company Jira project key or exact name before testing the connection.");
     const escapedProject = configuredProject.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     let check = "Jira issue search";
     try {
-      const sample = await this.request<SearchResponse>(
-        this.deployment === "cloud" ? `${this.apiRoot}/search/jql` : `${this.apiRoot}/search`, {
-          method: "POST",
-          body: {
-            jql: `project = "${escapedProject}" ORDER BY updated DESC`,
-            maxResults: 1,
-            fields: ["summary"]
-          }
-        }
-      );
+      const sample = await this.searchPage({
+        jql: `project = "${escapedProject}" ORDER BY updated DESC`,
+        maxResults: 1,
+        fields: ["summary"]
+      });
       const sampleIssueKey = sample.issues?.[0]?.key;
       if (sampleIssueKey) {
         check = "Jira issue changelog";
@@ -267,31 +277,27 @@ export class JiraClient {
 
     do {
       const pageSize = Math.min(100, limit - result.length);
-      const response = await this.request<SearchResponse>(
-        this.deployment === "cloud" ? `${this.apiRoot}/search/jql` : `${this.apiRoot}/search`, {
-        method: "POST",
-        body: {
-          jql: resolvedJql,
-          maxResults: pageSize,
-          fields: [
-            "summary",
-            "issuetype",
-            "priority",
-            "labels",
-            "components",
-            "status",
-            "parent",
-            "assignee",
-            "created",
-            "resolutiondate",
-            "duedate",
-            ...(sprintFieldId ? [sprintFieldId] : []),
-            ...(this.epicLinkFieldId ? [this.epicLinkFieldId] : [])
-          ],
-          ...(this.deployment === "cloud"
-            ? nextPageToken ? { nextPageToken } : {}
-            : { startAt })
-        }
+      const response = await this.searchPage({
+        jql: resolvedJql,
+        maxResults: pageSize,
+        fields: [
+          "summary",
+          "issuetype",
+          "priority",
+          "labels",
+          "components",
+          "status",
+          "parent",
+          "assignee",
+          "created",
+          "resolutiondate",
+          "duedate",
+          ...(sprintFieldId ? [sprintFieldId] : []),
+          ...(this.epicLinkFieldId ? [this.epicLinkFieldId] : [])
+        ],
+        ...(this.deployment === "cloud"
+          ? nextPageToken ? { nextPageToken } : {}
+          : { startAt })
       });
 
       for (const issue of response.issues ?? []) {
