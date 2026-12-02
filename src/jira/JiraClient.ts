@@ -141,10 +141,16 @@ export class JiraClient {
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
         throw: false
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && /\bERR_CONNECTION_ABORTED\b/.test(error.message)) {
+        throw new Error("Obsidian’s connection to Jira was aborted (ERR_CONNECTION_ABORTED, -103). Ask your administrator to check the proxy, VPN, and TLS logs for this request.");
+      }
       throw new Error(`Could not reach Jira at ${this.baseUrl}. Check the company proxy, VPN, TLS certificate, and Jira allowlist with your administrator. The plugin does not send credentials through a separate proxy service.`);
     }
     const isHtml = /^\s*(?:<!doctype\s+html|<html\b)/i.test(response.text);
+    if (response.status === 103) {
+      throw new Error("Obsidian received HTTP 103 (Early Hints) without a final Jira API response. Ask your administrator to check the Jira gateway or proxy logs for this request.");
+    }
     if (response.status === 407) {
       throw new Error("The company proxy requires authentication (HTTP 407). Configure proxy access for Obsidian with your administrator; do not enter proxy credentials as the Jira token.");
     }
@@ -174,22 +180,27 @@ export class JiraClient {
     const configuredProject = this.settings.jiraProjectKey.trim();
     if (!configuredProject) throw new Error("Set the company Jira project key or exact name before testing the connection.");
     const escapedProject = configuredProject.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    const sample = await this.request<SearchResponse>(
-      this.deployment === "cloud" ? `${this.apiRoot}/search/jql` : `${this.apiRoot}/search`, {
-      method: "POST",
-      body: {
-        jql: `project = "${escapedProject}" ORDER BY updated DESC`,
-        maxResults: 1,
-        fields: ["summary"]
+    let check = "Jira issue search";
+    try {
+      const sample = await this.request<SearchResponse>(
+        this.deployment === "cloud" ? `${this.apiRoot}/search/jql` : `${this.apiRoot}/search`, {
+          method: "POST",
+          body: {
+            jql: `project = "${escapedProject}" ORDER BY updated DESC`,
+            maxResults: 1,
+            fields: ["summary"]
+          }
+        }
+      );
+      const sampleIssueKey = sample.issues?.[0]?.key;
+      if (sampleIssueKey) {
+        check = "Jira issue changelog";
+        await this.getIssueStatusChanges(sampleIssueKey);
       }
-    });
-    if (sample.issues?.[0]?.key) {
-      await this.getIssueStatusChanges(sample.issues[0].key);
+      return { project: configuredProject, ...(sampleIssueKey ? { sampleIssueKey } : {}) };
+    } catch (error) {
+      throw new Error(`${check} failed. ${error instanceof Error ? error.message : "Try running the test again."}`);
     }
-    return {
-      project: configuredProject,
-      ...(sample.issues?.[0]?.key ? { sampleIssueKey: sample.issues[0].key } : {})
-    };
   }
 
   private async findSprintFieldId(): Promise<string | undefined> {

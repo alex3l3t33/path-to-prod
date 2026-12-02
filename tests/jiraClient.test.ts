@@ -45,6 +45,23 @@ describe("Jira connection and paging", () => {
     await expect(new JiraClient(settings()).testConnection()).rejects.toThrow(/proxy requires authentication \(HTTP 407\)/);
   });
 
+  it("reports HTTP 103 during issue search", async () => {
+    requestUrl.mockResolvedValueOnce(json({}, 103));
+    await expect(new JiraClient(settings()).testConnection()).rejects.toThrow(
+      /Jira issue search failed.*HTTP 103 \(Early Hints\) without a final Jira API response/
+    );
+    expect(requestUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a connection abort during changelog access without exposing the raw error", async () => {
+    requestUrl
+      .mockResolvedValueOnce(json({ issues: [{ key: "APP-1" }] }))
+      .mockRejectedValueOnce(new Error("net::ERR_CONNECTION_ABORTED with secret-token"));
+    await expect(new JiraClient(settings()).testConnection()).rejects.toThrow(
+      /^Jira issue changelog failed\. Obsidian’s connection to Jira was aborted \(ERR_CONNECTION_ABORTED, -103\)\. Ask your administrator to check the proxy, VPN, and TLS logs for this request\.$/
+    );
+  });
+
   it("quotes project names in JQL and never sends a token to an HTTP endpoint", async () => {
     requestUrl
       .mockResolvedValueOnce(json({ values: [] }))

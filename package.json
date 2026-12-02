@@ -1,6 +1,6 @@
 {
   "name": "path-to-prod",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Probabilistic Jira delivery forecasts for Obsidian.",
   "author": "Alexandre",
   "repository": {

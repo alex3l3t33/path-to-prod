@@ -1,7 +1,7 @@
 {
   "id": "path-to-prod",
   "name": "Path to Prod",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "minAppVersion": "1.11.4",
   "description": "Forecast Jira Cloud and Data Center goals and epics with calendars and delivery timelines.",
   "author": "Alexandre",

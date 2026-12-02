@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Identify whether Jira issue search or changelog access failed during the connection test and distinguish HTTP 103 from an aborted connection.
+
 ## 0.3.1
 
 - Support Obsidian 1.11.4 and 1.12 with a compatible settings screen and Jira token storage in Obsidian SecretStorage.
